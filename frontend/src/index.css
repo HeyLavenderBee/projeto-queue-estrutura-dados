@@ -3,10 +3,12 @@
 *{
   font-family: Roboto;
   box-sizing: border-box;
+  transition: all 1s;
 }
 
 html, body{
   min-height: 100vh;
+  /* background-color: rgb(236, 241, 243); */
 }
 
 body{

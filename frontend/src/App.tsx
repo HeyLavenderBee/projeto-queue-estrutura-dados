@@ -1,23 +1,33 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import "./App.css";
 import atendenteSprite from "./assets/atendente-idle.png";
-import { chamarSenha, listarSenhas, pegarSenha } from ".";
+import senhoraSprite from "./assets/cliente-senhora.png";
+import homemSprite from "./assets/cliente-cara.png";
+import bebeSprite from "./assets/cliente-mulher-bebe.png";
+import frogSprite from "./assets/frog-prince.png";
+import { chamarSenha, filaNormal, filaPreferencial, pegarSenha } from ".";
 import Header from "./components/header/Header";
 
 type ServiceType = "agendamento" | "consulta" | "exame";
 type NextScreenType = "servico" | "atendimento" | "senha";
 
 export default function App() {
+  const [warning, setWarning] = useState<string>("");
   const [fila, setFila] = useState<(string | undefined)[]>();
-  const [filaPreferencial, setFilaPreferencial] = useState<boolean>(true); //mostrar fila normal ou preferencial (boolean para poupar dados)
+  const [isFilaPreferencial, setIsFilaPreferencial] = useState<boolean>(true); //mostrar fila normal ou preferencial (boolean para poupar dados)
 
-  const [listaChamados, setListaChamados] = useState<Array<string>>([]);
+  let listaChamadosRef = useRef<string[]>([]);
+  const [, setUpdate] = useState<any>(); //apenas para atualizar componentes
 
   const [senhaOficial, setSenhaOficial] = useState<string>("");
   const [proximaTela, setProximaTela] = useState<NextScreenType>("servico");
 
+  let chamaSenhaRef = useRef<boolean>(false);
+
   let senhaPreferencial: boolean = false;
-  let tipoSenha: ServiceType | undefined = undefined;
+  const [tipoSenha, setTipoSenha] = useState<ServiceType>("agendamento");
+
+  let timerRef = useRef<any>(undefined);
 
   function mudarTela(
     proximaTela: NextScreenType,
@@ -25,9 +35,8 @@ export default function App() {
     tipo?: ServiceType,
   ) {
     if (proximaTela == "atendimento") {
-      tipoSenha = tipo || "consulta";
-    }
-    if (proximaTela == "senha") {
+      setTipoSenha(tipo || "consulta");
+    } else if (proximaTela == "senha") {
       senhaPreferencial = preferencial || senhaPreferencial;
       getSenha();
     }
@@ -35,21 +44,73 @@ export default function App() {
     setProximaTela(proximaTela);
   }
 
-  function showFila(preferencial: boolean): void {
-    setFilaPreferencial(preferencial);
-    setFila(listarSenhas(preferencial));
+  async function showFila(preferencial: boolean) {
+    setIsFilaPreferencial(preferencial);
+    getQueueFromHead(preferencial);
   }
 
   function getSenha(): void {
-    setSenhaOficial(pegarSenha(senhaPreferencial, tipoSenha ?? "exame"));
-    setFila(listarSenhas(filaPreferencial));
+    setSenhaOficial(pegarSenha(senhaPreferencial, tipoSenha));
 
-    setTimeout(() => mudarTela("servico"), 5000);
+    getQueueFromHead(isFilaPreferencial);
+
+    setTimeout(() => mudarTela("servico"), 2500);
   }
 
-  function callSenha(): void {
-    setListaChamados([...listaChamados, chamarSenha().code]);
-    setFila(listarSenhas(filaPreferencial));
+  function getQueueFromHead(preferencial: boolean): void {
+    let currentNode = preferencial ? filaPreferencial.getHead() : filaNormal.getHead();
+    let items: string[] = [];
+
+    while (Object.keys(currentNode).length != 0) {
+      items.push(currentNode.code);
+      currentNode = currentNode.next;
+    }
+
+    setFila(items);
+  }
+
+  function timeout(delay: number) {
+    return new Promise((res) => setTimeout(res, delay));
+  }
+
+  async function callSenha(isAuto: boolean) {
+    chamaSenhaRef.current = true;
+
+    let listaHolder = listaChamadosRef.current; //variavel normal para guardar useState com problema
+
+    if (listaHolder.length > 4) {
+      listaHolder = listaChamadosRef.current.slice(0, -1);
+    }
+
+    await timeout(100); //delay pra garantir que dá o tempo certo
+
+    const senhaChamada = chamarSenha();
+    if (senhaChamada) {
+      if (!isAuto) {
+        setWarning("");
+      }
+      listaChamadosRef.current = [senhaChamada.code, ...listaHolder];
+    } else {
+      // setWarning("");
+      setWarning("Todas as senhas já foram chamadas.");
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      setTimeout(() => setWarning(""), 3000);
+    }
+
+    getQueueFromHead(isFilaPreferencial);
+
+    if (isAuto && senhaChamada) {
+      timerRef.current = setTimeout(() => callSenha(true), 3000);
+    }
+
+    // await timeout(1000);
+    // chamaSenhaRef.current = false;
+  }
+
+  function callSenhaAuto(): void {
+    setWarning("Chamando automaticamente...");
+    callSenha(true);
   }
 
   return (
@@ -112,7 +173,7 @@ export default function App() {
                 <button
                   onClick={() => showFila(false)}
                   className={
-                    filaPreferencial
+                    isFilaPreferencial
                       ? "queue-type-button"
                       : "queue-type-button selected"
                   }
@@ -122,7 +183,7 @@ export default function App() {
                 <button
                   onClick={() => showFila(true)}
                   className={
-                    filaPreferencial
+                    isFilaPreferencial
                       ? "queue-type-button selected"
                       : "queue-type-button"
                   }
@@ -131,17 +192,27 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <br />
-            Início
+            <br />↓ Início
             {fila ? (
               <ul>
                 {fila.map((pessoa, idx) => (
-                  <li className="queue-item" key={idx}>
-                    <p>Normal | Exame</p>
-                    <p>
-                      {idx + 1} - {pessoa}
-                    </p>
-                  </li>
+                  <>
+                    <li className="queue-item" key={idx}>
+                      <p>
+                        {pessoa && pessoa[0] == "N" ? "Normal" : "Preferencial"}{" "}
+                        |{" "}
+                        {pessoa && pessoa[1] == "A"
+                          ? "Agend."
+                          : pessoa && pessoa[1] == "C"
+                            ? "Consulta"
+                            : "Exame"}
+                      </p>
+                      <p className="number">
+                        {idx + 1} - {pessoa}
+                      </p>
+                    </li>
+                    <p className="queue-arrow">→</p>
+                  </>
                 ))}
               </ul>
             ) : (
@@ -153,25 +224,69 @@ export default function App() {
             <div className="room-desk-container">
               <div className="tv-bg">
                 <div className="tv-main">
-                  <h3>Chamando: {listaChamados[listaChamados.length - 1]}</h3>
-                  <br />
-                  <br />
-                  <br />
-                  <br />
-                  Últimas senhas
-                  <br />
-                  {listaChamados.map((senha, idx) => (
-                    <span key={idx}>{senha}</span>
-                  ))}
+                  <div className="number-call-tv">
+                    {listaChamadosRef.current.length > 0 ? (
+                      <>
+                        <h4>Senha chamada:</h4>
+                        <h3
+                          style={
+                            chamaSenhaRef.current
+                              ? { animationName: "numberAppearAnim" }
+                              : { animationName: "" }
+                          }
+                          className={chamaSenhaRef.current ? "number-text-tv-anim" : ""}
+                        >
+                          {listaChamadosRef.current[0]}
+                        </h3>
+                      </>
+                    ) : (
+                      <div>
+                        Aguardando alguém ser chamado...
+                        <br />
+                        <br />
+                        <br />
+                        <br />
+                        <br />
+                      </div>
+                    )}
+                  </div>
+                  <h4 className="last-called-title">Últimas senhas</h4>
+                  <div className="last-called-container">
+                    {listaChamadosRef.current.map((senha, idx) => (
+                      <span key={idx}>{senha}</span>
+                    ))}
+                  </div>
                 </div>
               </div>
-              <button onClick={callSenha}>Chamar próximo da fila</button>
-              <img src={atendenteSprite} height={270} />
+              <div className="call-button-container">
+                {warning ? <p className="warning-text">{warning}</p> : <></>}
+                <button
+                  onClick={() => callSenha(false)}
+                  className="call-next-button"
+                >
+                  Chamar próximo da fila
+                </button>
+                <button onClick={callSenhaAuto} className="call-next-button">
+                  Chamar automaticamente
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </main>
-      <div className="footer">Desenvolvido por <br/> Darcy Salmazzo e Júlia Rodrigues</div>
+      <div className="footer">
+        <div className="client-line">
+          <img src={frogSprite} height={100} />
+          <img src={homemSprite} height={120} />
+          <img src={bebeSprite} height={110} />
+          <img src={senhoraSprite} height={120} />
+          <img src={atendenteSprite} height={140} />
+        </div>
+
+        <div className="credits">
+          Desenvolvido por <br /> Darcy Salmazzo e Júlia Rodrigues
+        </div>
+      </div>
     </>
   );
 }

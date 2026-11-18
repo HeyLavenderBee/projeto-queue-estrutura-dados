@@ -54,11 +54,9 @@ export class Queue {
     let current_node = this.head;
     let items: string[] = [];
     while (Object.keys(current_node).length != 0) {
-      //Object is not empty
       items.push(current_node.code);
       current_node = current_node.next;
     }
-    console.log(items);
     return items;
   }
 
