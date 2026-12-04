@@ -17,7 +17,7 @@ export default function App() {
   const [isFilaPreferencial, setIsFilaPreferencial] = useState<boolean>(true); //mostrar fila normal ou preferencial (boolean para poupar dados)
 
   let listaChamadosRef = useRef<string[]>([]);
-  const [, setUpdate] = useState<any>(); //apenas para atualizar componentes
+  // const [, setUpdate] = useState<any>(); //apenas para atualizar componentes
 
   const [senhaOficial, setSenhaOficial] = useState<string>("");
   const [proximaTela, setProximaTela] = useState<NextScreenType>("servico");
